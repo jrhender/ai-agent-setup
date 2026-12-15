@@ -1,0 +1,43 @@
+# syntax=docker/sandbox-kit:3
+#
+# Docker Sandboxes kit, spec v3. Replaces the v1 spec.yaml: sbx >= 0.51 resolves the
+# built-in `claude` agent to a v3 workload, and a sandbox cannot mix v3 kits with
+# v1/v2 kits. Spec: https://github.com/docker/sandbox-kit-spec/blob/main/docs/spec/SPEC-v3.md
+schemaVersion: "3"
+kind: mixin
+version: "2.0.0"
+displayName: Claude Code Status Line
+description: Installs daniel3303/ClaudeCodeStatusLine and sets it as Claude Code's statusLine, merging into settings.json and still forwarding session data to the Docker Desktop status bar.
+sourceUrl: https://github.com/jrhender/ai-agent-setup/tree/main/sandbox-kits/claude-statusline
+
+# `claude` orders our install hook after the claude workload's own hooks, one of
+# which writes ~/.claude/settings.json from scratch. Without it our statusLine
+# merge could run first and be overwritten. `jq` is used by the merge below and by
+# the status line script itself.
+requires: ["claude", "jq"]
+
+# No network-policy entry: the script's usage lookup goes to api.anthropic.com, which
+# the claude workload already allows. Its optional update check to api.github.com is
+# blocked by the sandbox and fails quietly.
+
+capabilities:
+  - type: com.docker.sandbox/lifecycle@1
+    config:
+      install:
+        - command: |
+            set -e
+            dir=/home/agent/.claude
+            f="$dir/settings.json"
+            mkdir -p "$dir"
+            [ -f "$f" ] || echo '{}' > "$f"
+            # Keep this filter identical to test/test-settings-merge.sh.
+            tmp=$(mktemp -p "$dir")
+            jq '.statusLine={"type":"command","command":"bash ~/.claude/statusline/run.sh"}' "$f" > "$tmp"
+            # Write in place so the file keeps its owner and mode; this hook runs as
+            # root, and a mv would leave a root-owned 0600 file the agent can't read.
+            [ -s "$tmp" ] && cat "$tmp" > "$f"
+            rm -f "$tmp"
+            # Enumerated, not recursive: ~/.claude holds content this kit doesn't own.
+            chown agent:agent "$dir" "$f"
+          user: "0"
+          description: Merge statusLine into ~/.claude/settings.json, keeping every other key

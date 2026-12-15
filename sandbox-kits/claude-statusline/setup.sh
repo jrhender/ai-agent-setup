@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Re-vendor the upstream statusline script and validate the kit.
+# Re-vendor the upstream statusline script and check the kit resolves.
 # Run this to pick up upstream ClaudeCodeStatusLine changes.
 set -euo pipefail
 
@@ -14,8 +14,9 @@ chmod +x "$dest"
 bash -n "$dest"
 echo "Vendored script updated: $dest"
 
-echo "Validating kit..."
-sbx kit validate "$kit_dir"
+echo "Inspecting kit..."
+# `sbx kit validate` does not accept v3 source kits; `inspect` resolves the descriptor.
+sbx kit inspect "$kit_dir"
 
 cat <<EOF
 
